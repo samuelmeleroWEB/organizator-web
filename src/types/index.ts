@@ -28,15 +28,18 @@ export interface PlanningInput {
 export interface PlanItem {
     hora_inicio: string;
     hora_fin: string;
-    tipo: 'tarea' | 'descanso' | 'ocupado';
+    tipo: 'tarea' | 'ocupado';
     nombre: string;
     prioridad: 'alta' | 'media' | 'baja';
-    notas: string;
 }
 
 export interface PlanResponse {
-    viable: boolean;
-    advertencias: string[];
     plan: PlanItem[];
-    resumen: string;
+    pending: Task[];
+    minutes: {
+        available: number;
+        fixed: number;
+        scheduled: number;
+        free: number;
+    };
 }

@@ -1,9 +1,11 @@
-import type { PlanningInput } from '../types';
+import type { PlanResponse, PlanningInput, Task } from '../types';
 
 type Interval = { start: number; end: number };
+type Placement = { id: string; start: number };
 export type Issue = { field: string; message: string };
 type ValidatedInput = { data: PlanningInput } | { issue: Issue };
 
+const priorityRank = { alta: 0, media: 1, baja: 2 };
 const dayEnd = 24 * 60;
 
 function record(value: unknown): Record<string, unknown> {
@@ -107,3 +109,137 @@ export function validatePlanningInput(value: unknown): ValidatedInput {
   }
   return { data };
 }
+
+function mergeWindows(windows: PlanningInput['availableWindows']) {
+  const merged: Interval[] = [];
+  for (const current of windows.map(interval).sort((a, b) => a.start - b.start)) {
+    const previous = merged.at(-1);
+    if (previous && current.start <= previous.end) {
+      previous.end = Math.max(previous.end, current.end);
+    } else {
+      merged.push(current);
+    }
+  }
+  return merged;
+}
+
+function freeIntervals(windows: Interval[], blocks: Interval[]) {
+  return windows.flatMap(window => {
+    const free: Interval[] = [];
+    let start = window.start;
+    for (const block of blocks) {
+      if (!overlaps(window, block)) continue;
+      if (block.start > start) free.push({ start, end: block.start });
+      start = Math.max(start, block.end);
+    }
+    if (start < window.end) free.push({ start, end: window.end });
+    return free;
+  });
+}
+
+function total(intervals: Interval[]) {
+  return intervals.reduce((sum, value) => sum + value.end - value.start, 0);
+}
+
+function deadlineOf(task: Task) {
+  return task.deadline ? timeMinutes(task.deadline, true) : dayEnd;
+}
+
+function rank(task: Task) {
+  return priorityRank[task.priority || 'media'];
+}
+
+function pack(tasks: Task[], free: Interval[]): Placement[] | null {
+  const ordered = [...tasks].sort((a, b) => deadlineOf(a) - deadlineOf(b) || rank(a) - rank(b));
+  const nextStarts = free.map(slot => slot.start);
+  const placements: Placement[] = [];
+  let budget = 4_000;
+
+  // Within a gap, earliest deadline first is sufficient. Only gap assignments need backtracking.
+  function assign(index: number): boolean {
+    if (index === ordered.length) return true;
+    if (budget-- <= 0) return false;
+    const task = ordered[index];
+    for (const [slotIndex, slot] of free.entries()) {
+      const start = nextStarts[slotIndex];
+      const end = start + task.durationMinutes;
+      if (end > Math.min(slot.end, deadlineOf(task))) continue;
+      placements.push({ id: task.id, start });
+      nextStarts[slotIndex] = end;
+      if (assign(index + 1)) return true;
+      nextStarts[slotIndex] = start;
+      placements.pop();
+      if (budget <= 0) break;
+    }
+    return false;
+  }
+
+  return assign(0) ? placements : null;
+}
+
+export function preparePlan(data: PlanningInput) {
+  const windows = mergeWindows(data.availableWindows);
+  const blocks = [...data.occupiedBlocks].sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const free = freeIntervals(windows, blocks.map(interval));
+  const selected: Task[] = [];
+  const pending: Task[] = [];
+  const available = total(windows);
+  const capacity = total(free);
+  let scheduled = 0;
+  let local: Placement[] = [];
+
+  for (const task of [...data.tasks].sort((a, b) => rank(a) - rank(b) || deadlineOf(a) - deadlineOf(b))) {
+    if (scheduled + task.durationMinutes <= capacity && free.some(slot => Math.min(slot.end, deadlineOf(task)) - slot.start >= task.durationMinutes)) {
+      const placements = pack([...selected, task], free);
+      if (placements) {
+        selected.push(task);
+        local = placements;
+        scheduled += task.durationMinutes;
+        continue;
+      }
+    }
+    pending.push(task);
+  }
+
+  function result(placements: Placement[]): PlanResponse {
+    const byId = new Map(selected.map(task => [task.id, task]));
+    const plan: PlanResponse['plan'] = blocks.map(block => ({
+      tipo: 'ocupado', nombre: block.name, prioridad: 'media',
+      hora_inicio: block.startTime, hora_fin: block.endTime,
+    }));
+    for (const placement of placements) {
+      const task = byId.get(placement.id)!;
+      plan.push({ tipo: 'tarea', nombre: task.name, prioridad: task.priority || 'media',
+        hora_inicio: clockTime(placement.start), hora_fin: clockTime(placement.start + task.durationMinutes) });
+    }
+    plan.sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
+    return { plan, pending, minutes: { available, fixed: available - capacity, scheduled, free: capacity - scheduled } };
+  }
+
+  function accept(proposal: unknown): PlanResponse | null {
+    const { placements } = record(proposal);
+    if (!Array.isArray(placements) || placements.length !== selected.length) return null;
+    const remaining = new Map(selected.map(task => [task.id, task]));
+    const used: Interval[] = [];
+    const accepted: Placement[] = [];
+
+    for (const raw of placements) {
+      const { id, startTime } = record(raw);
+      if (typeof id !== 'string') return null;
+      const task = remaining.get(id);
+      if (!task) return null;
+      const start = timeMinutes(startTime);
+      const end = start + task.durationMinutes;
+    const slot = { start, end };
+      if (end > deadlineOf(task) || !free.some(gap => start >= gap.start && end <= gap.end) ||
+          used.some(other => overlaps(other, slot))) return null;
+      remaining.delete(id);
+      used.push(slot);
+      accepted.push({ id, start });
+    }
+    return result(accepted);
+  }
+
+  return { local: result(local), accept, selected, free };
+}
+

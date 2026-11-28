@@ -1,83 +1,50 @@
 'use client';
 
 import { useState } from 'react';
-import type { Task, Block, AvailableWindow, PlanResponse } from '@/types';
-import { validatePlanningInput, type Issue } from '@/lib/planning';
+import type { Task, Block, AvailableWindow, PlanResponse, PlanningInput } from '@/types';
+import { preparePlan, validatePlanningInput, type Issue } from '@/lib/planning';
 import { Header } from '@/components/Header';
 import { TimeWindowsConfig } from '@/components/TimeWindowsConfig';
 import { FixedBlocksConfig } from '@/components/FixedBlocksConfig';
 import { TasksConfig } from '@/components/TasksConfig';
 import { PlanResult } from '@/components/PlanResult';
 
+const demoInput: PlanningInput = {
+  availableWindows: [
+    { id: 'a', startTime: '09:00', endTime: '11:00' },
+    { id: 'b', startTime: '10:00', endTime: '12:00' },
+    { id: 'c', startTime: '15:00', endTime: '16:00' },
+  ],
+  occupiedBlocks: [{ id: 'a', name: 'Reunión de equipo', startTime: '10:30', endTime: '11:30' }],
+  tasks: [
+    { id: '0', name: 'Revisar el informe', durationMinutes: 90, priority: 'alta' },
+    { id: '1', name: 'Responder correos', durationMinutes: 45, priority: 'media' },
+    { id: '2', name: 'Preparar la presentación', durationMinutes: 60, priority: 'baja' },
+  ],
+};
+
+const connectionError = 'Ha habido un problema al conectar con el servidor. Puedes usar esta agenda calculada en tu dispositivo.';
+
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [windows, setWindows] = useState<AvailableWindow[]>([
-    { id: '1', startTime: '09:00', endTime: '18:00' }
+    { id: '1', startTime: '09:00', endTime: '18:00' },
   ]);
-
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
+  const [demo, setDemo] = useState(false);
   const [issue, setIssue] = useState<Issue>();
   const [error, setError] = useState('');
 
-  const generateDemoPlan = () => {
+  function generateDemoPlan() {
     setIssue(undefined);
     setError('');
-    setLoading(true);
-    setTimeout(() => {
-      setPlan({
-        viable: true,
-        advertencias: [],
-        plan: [
-          {
-            hora_inicio: "09:00",
-            hora_fin: "10:30",
-            tipo: "tarea",
-            nombre: "Trabajo Profundo (Alta Concentración)",
-            prioridad: "alta",
-            notas: "Aprovechamos tu pico de energía matutino."
-          },
-          {
-            hora_inicio: "10:30",
-            hora_fin: "10:45",
-            tipo: "descanso",
-            nombre: "Pausa activa",
-            prioridad: "media",
-            notas: "Ideal para estirar las piernas y beber agua."
-          },
-          {
-             hora_inicio: "10:45",
-             hora_fin: "12:00",
-             tipo: "tarea",
-             nombre: "Gestión de correos y tareas administrativas",
-             prioridad: "media",
-             notas: "Agrupadas para no interrumpir el estado de flujo."
-          },
-          {
-             hora_inicio: "12:00",
-             hora_fin: "13:00",
-             tipo: "ocupado",
-             nombre: "Reunión de Equipo diaria",
-             prioridad: "media",
-             notas: "Bloque fijo que has indicado."
-          },
-          {
-             hora_inicio: "13:00",
-             hora_fin: "14:00",
-             tipo: "tarea",
-             nombre: "Revisión de métricas y lectura ligera",
-             prioridad: "baja",
-             notas: "Tarea más relajada antes de terminar la mañana."
-          }
-        ],
-        resumen: "La agenda reserva el comienzo de la jornada para el trabajo que exige más concentración. Después de una pausa, agrupa las tareas administrativas y respeta la reunión fija."
-      });
-      setLoading(false);
-    }, 1500);
+    setDemo(true);
+    setPlan(preparePlan(demoInput).local);
   }
 
-  const generatePlan = async () => {
+  async function generatePlan() {
     const validated = validatePlanningInput({ tasks, occupiedBlocks: blocks, availableWindows: windows });
     if ('issue' in validated) {
       setIssue(validated.issue);
@@ -86,37 +53,31 @@ export default function Home() {
     }
 
     setIssue(undefined);
-
-    setLoading(true);
     setError('');
-    setPlan(null);
+    setDemo(false);
+    const preview = preparePlan(validated.data);
+    setPlan(preview.local);
+    if (!preview.selected.length) return;
+    setLoading(true);
 
     try {
       const response = await fetch('/api/generate-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: validated.data })
+        body: JSON.stringify({ data: validated.data }),
       });
-
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(typeof data?.planError === 'string'
-          ? data.planError
-          : 'No pudimos generar la agenda. Vuelve a intentarlo en unos instantes.');
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result?.plan)) {
+        setError(connectionError);
         return;
       }
-      if (!Array.isArray(data?.plan)) {
-        setError('La agenda recibida está incompleta. Vuelve a pulsar «Generar agenda».');
-        return;
-      }
-
-      setPlan(data);
+      setPlan(result);
     } catch {
-      setError('No pudimos conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.');
+      setError(connectionError);
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
     <div className="shell">
@@ -140,7 +101,7 @@ export default function Home() {
                 generateDemoPlan={generateDemoPlan} generatePlan={generatePlan} />
             </fieldset>
           </section>
-          <PlanResult plan={plan} loading={loading} error={error} />
+          <PlanResult plan={plan} loading={loading} error={error} demo={demo} />
         </div>
       </main>
     </div>
