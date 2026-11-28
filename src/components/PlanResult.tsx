@@ -39,6 +39,7 @@ export function PlanResult({ plan, loading, error, demo }: {
   demo: boolean;
 }) {
   const status = loading ? 'Preparando la agenda.' : plan && !error ? 'Agenda lista.' : '';
+  const minutes = plan?.minutes;
 
   return (
     <section className="agenda" id="agenda" aria-labelledby="agenda-title">
@@ -50,9 +51,19 @@ export function PlanResult({ plan, loading, error, demo }: {
       <div className={'agenda-body' + (loading ? ' skeleton' : '')} aria-busy={loading}>
         <div className="agenda-summary">
           <h3>Resumen</h3>
-          <p>{demo ? 'Las franjas de 09:00 a 11:00 y de 10:00 a 12:00 se unen. La reunión conserva su horario.' :
-            plan ? 'Consulta las tareas y los bloques fijos del día.' :
-              'Indica tu horario disponible, añade tus compromisos y organiza las tareas del día.'}</p>
+          {minutes ? (
+            <>
+              <p className="loading-line">{demo
+                ? 'Las franjas de 09:00 a 11:00 y de 10:00 a 12:00 se unen. De 15:00 a 16:00 hay otra hora. La reunión conserva su horario y las tareas prioritarias se asignan primero.'
+                : 'El tiempo ocupado suma las tareas programadas y la parte de tus compromisos que coincide con el horario disponible.'}</p>
+              <dl className="agenda-totals" aria-hidden={loading || undefined}>
+                <div><dt>Horario disponible</dt><dd className="loading-line">{formatDuration(minutes.available)}</dd></div>
+                <div><dt>Tiempo ocupado</dt><dd className="loading-line">{formatDuration(minutes.scheduled + minutes.fixed)}</dd></div>
+                <div><dt>Tiempo libre</dt><dd className="loading-line">{formatDuration(minutes.free)}</dd></div>
+              </dl>
+              <p className="loading-line">{formatDuration(minutes.scheduled)} en tareas y {formatDuration(minutes.fixed)} en bloques fijos dentro del horario.</p>
+            </>
+          ) : <p>Indica tu horario disponible, añade tus compromisos y organiza las tareas del día. Abre la demo para ver cómo se asignan los huecos.</p>}
         </div>
         <div className="agenda-table-head" aria-hidden="true"><span>Hora</span><span>Plan del día</span></div>
         {plan ? (
@@ -67,6 +78,19 @@ export function PlanResult({ plan, loading, error, demo }: {
               <li className="agenda-row" key={index}><div /><div className="agenda-entry" /></li>
             ))}
           </ol>
+        )}
+        {!!plan?.pending.length && (
+          <aside className="agenda-warning" aria-hidden={loading || undefined}>
+            <h3>Pendientes de programar</h3>
+            <p className="loading-line">Quedan fuera las tareas para las que falta un hueco seguido con tiempo suficiente{plan.pending.some(task => task.deadline) ? ' antes de su hora límite' : ''}.</p>
+            <ul>
+              {plan.pending.map(task => (
+                <li key={task.id} className="loading-line">
+                  <strong>{task.name}</strong> · {formatDuration(task.durationMinutes)} · <PriorityLabel priority={task.priority || 'media'} />
+                </li>
+              ))}
+            </ul>
+          </aside>
         )}
         <div className="agenda-end">
           {plan?.plan.length ? 'Fin de la agenda' : !plan ? 'Sin agenda generada' : null}
