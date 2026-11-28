@@ -89,18 +89,21 @@ export default function Home() {
         })
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(data.error || 'Error al generar el plan');
+        setError(typeof data?.planError === 'string'
+          ? data.planError
+          : 'No pudimos generar la agenda. Vuelve a intentarlo en unos instantes.');
+        return;
+      }
+      if (!Array.isArray(data?.plan)) {
+        setError('La agenda recibida está incompleta. Vuelve a pulsar «Generar agenda».');
+        return;
       }
 
       setPlan(data);
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Ocurrió un error inesperado');
-      }
+    } catch {
+      setError('No pudimos conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

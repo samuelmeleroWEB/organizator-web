@@ -30,7 +30,11 @@ const planSchema = {
     },
 };
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const unavailable = 'El servicio de agendas con IA no está disponible ahora. Inténtalo más tarde.';
+
+function planError(error: string, status: number) {
+    return NextResponse.json({ planError: error }, { status });
+}
 
 const SYSTEM_PROMPT = `
 Eres un asistente personal de organización del tiempo, experto en productividad y gestión de tareas. Tu función es crear un plan del día óptimo basado en la información que el usuario te proporciona.
@@ -74,12 +78,20 @@ Eres un asistente personal de organización del tiempo, experto en productividad
 `;
 
 export async function POST(req: Request) {
+    const body = await req.json().catch(() => null);
+    if (!body?.data || typeof body.data !== 'object') {
+        return planError('Revisa los datos de la agenda y vuelve a intentarlo.', 400);
+    }
+
+    const apiKey = process.env.GROQ_API_KEY?.trim();
+    if (!apiKey) {
+        console.error('Missing GROQ_API_KEY');
+        return planError(unavailable, 503);
+    }
+
     try {
-        const body = await req.json();
-        const { data } = body;
-
-        const payloadContext = JSON.stringify(data, null, 2);
-
+        const groq = new Groq({ apiKey, maxRetries: 0, timeout: 25_000 });
+        const payloadContext = JSON.stringify(body.data, null, 2);
         const completion = await groq.chat.completions.create({
             model: GROQ_MODEL,
             response_format: {
@@ -93,24 +105,32 @@ export async function POST(req: Request) {
             max_completion_tokens: 4096,
         });
 
-        const content = completion.choices[0].message?.content;
-
-        if (!content) {
-            throw new Error("No se pudo generar el plan: Respuesta vacía de Groq");
+        const choice = completion.choices[0];
+        if (choice?.finish_reason !== 'stop' || !choice.message.content) {
+            return planError('La IA no completó la agenda. Vuelve a pulsar «Generar agenda».', 502);
         }
 
-        return NextResponse.json(JSON.parse(content));
+        return NextResponse.json(JSON.parse(choice.message.content));
     } catch (error: unknown) {
-        console.error('Error generating plan:', error);
-        if (error instanceof Error) {
-            return NextResponse.json(
-                { error: error.message || 'Error interno del servidor' },
-                { status: 500 }
-            );
+        if (error instanceof Groq.APIConnectionError) {
+            console.error('Groq connection failed');
+            return planError('No pudimos conectar con el servicio de IA. Vuelve a intentarlo en unos instantes.', 503);
         }
-        return NextResponse.json(
-            { error: 'Error interno del servidor' },
-            { status: 500 }
-        );
+        if (error instanceof Groq.APIError) {
+            console.error('Groq request failed', { status: error.status, model: GROQ_MODEL });
+            switch (error.status) {
+                case 401:
+                case 403:
+                    return planError('El servicio de IA tiene un problema de acceso. Inténtalo más tarde.', 503);
+                case 404:
+                    return planError('El modelo de IA de la agenda no está disponible. Inténtalo más tarde.', 503);
+                case 429:
+                    return planError('Se ha alcanzado el límite de uso de la IA. Espera un momento y vuelve a intentarlo.', 429);
+                default:
+                    return planError(unavailable, 502);
+            }
+        }
+        console.error('Could not process the generated plan');
+        return planError('No pudimos preparar la agenda. Vuelve a pulsar «Generar agenda».', 500);
     }
 }
