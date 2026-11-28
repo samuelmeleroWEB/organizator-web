@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Task, Block, AvailableWindow, PlanResponse } from '@/types';
 import { Header } from '@/components/Header';
 import { TimeWindowsConfig } from '@/components/TimeWindowsConfig';
@@ -9,8 +9,7 @@ import { TasksConfig } from '@/components/TasksConfig';
 import { PlanResult } from '@/components/PlanResult';
 
 export default function Home() {
-  const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gpt-4o-mini');
+  const credentials = useRef({ apiKey: '', model: 'gpt-4o-mini' });
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -26,11 +25,12 @@ export default function Home() {
   useEffect(() => {
     const savedKey = localStorage.getItem('organizator_api_key');
     const savedModel = localStorage.getItem('organizator_model');
-    if (savedKey) setApiKey(savedKey);
-    if (savedModel) setModel(savedModel);
+    if (savedKey) credentials.current.apiKey = savedKey;
+    if (savedModel) credentials.current.model = savedModel;
   }, []);
 
   const generateDemoPlan = () => {
+    setError('');
     setLoading(true);
     setTimeout(() => {
       setPlan({
@@ -78,7 +78,7 @@ export default function Home() {
              notas: "Tarea más relajada antes de terminar la mañana."
           }
         ],
-        resumen:"¡Oye, tienes un día fantástico por delante! Hemos organizado lo más exigente al principio y respetado tus reuniones fijas. ¡A por todas!"
+        resumen: "La agenda reserva el comienzo de la jornada para el trabajo que exige más concentración. Después de una pausa, agrupa las tareas administrativas y respeta la reunión fija."
       });
       setLoading(false);
     }, 1500);
@@ -95,8 +95,8 @@ export default function Home() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          apiKey,
-          model,
+          apiKey: credentials.current.apiKey,
+          model: credentials.current.model,
           data: { tasks, occupiedBlocks: blocks, availableWindows: windows }
         })
       });
@@ -119,41 +119,24 @@ export default function Home() {
   };
 
   return (
-    <div className="h-auto md:h-screen md:overflow-hidden flex flex-col bg-slate-50 text-slate-800 p-4 sm:p-4 lg:p-6 relative selection:bg-blue-200">
-      {/* Background soft energetic shapes */}
-      <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-blue-400/20 rounded-full blur-[120px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-amber-400/20 rounded-full blur-[150px] translate-x-1/3 translate-y-1/3 pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 w-[600px] h-[600px] bg-emerald-400/10 rounded-full blur-[120px] -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-
-      <main className="max-w-7xl w-full mx-auto relative z-10 flex flex-col flex-1">
-        
-        <Header />
-
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start h-full overflow-hidden">
-          
-          {/* Left Panel: Inputs */}
-          <div className="lg:col-span-5 flex flex-col gap-6 lg:pr-2 pb-2 h-full overflow-y-auto">
+    <div className="shell">
+      <Header />
+      <main>
+        <div className="intro">
+          <p className="eyebrow">Planificador diario</p>
+          <h1>Organiza tu jornada</h1>
+          <p>Encuentra un lugar para tus tareas y compromisos en el tiempo que tienes disponible.</p>
+        </div>
+        <div className="workspace">
+          <section className="configuration" aria-labelledby="config-title">
+            <h2 id="config-title">Configuración</h2>
             <TimeWindowsConfig windows={windows} setWindows={setWindows} />
             <FixedBlocksConfig blocks={blocks} setBlocks={setBlocks} />
-            <TasksConfig 
-              tasks={tasks}
-              setTasks={setTasks}
-              loading={loading}
-              error={error}
-              generateDemoPlan={generateDemoPlan}
-              generatePlan={generatePlan}
-            />
-          </div>
-
-          {/* Right Panel: Daily Plan / Canvas */}
-          <div className={`lg:col-span-7 flex-col relative h-full ${plan || loading ? 'flex' : 'hidden md:flex'}`}>
-            <PlanResult plan={plan} loading={loading} />
-          </div>
+            <TasksConfig tasks={tasks} setTasks={setTasks} loading={loading}
+              generateDemoPlan={generateDemoPlan} generatePlan={generatePlan} />
+          </section>
+          <PlanResult plan={plan} loading={loading} error={error} />
         </div>
-
-        <footer className="text-xs text-gray-300 text-center py-2 mt-auto">
-          Powered by GPT-4o
-        </footer>
       </main>
     </div>
   );
