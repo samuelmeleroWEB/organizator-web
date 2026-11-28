@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
+import { validatePlanningInput } from '@/lib/planning';
 
 const GROQ_MODEL = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b';
 
@@ -79,8 +80,9 @@ Eres un asistente personal de organización del tiempo, experto en productividad
 
 export async function POST(req: Request) {
     const body = await req.json().catch(() => null);
-    if (!body?.data || typeof body.data !== 'object') {
-        return planError('Revisa los datos de la agenda y vuelve a intentarlo.', 400);
+    const validated = validatePlanningInput(body?.data);
+    if ('issue' in validated) {
+        return planError(validated.issue.message, 400);
     }
 
     const apiKey = process.env.GROQ_API_KEY?.trim();
@@ -91,7 +93,7 @@ export async function POST(req: Request) {
 
     try {
         const groq = new Groq({ apiKey, maxRetries: 0, timeout: 25_000 });
-        const payloadContext = JSON.stringify(body.data, null, 2);
+        const payloadContext = JSON.stringify(validated.data, null, 2);
         const completion = await groq.chat.completions.create({
             model: GROQ_MODEL,
             response_format: {

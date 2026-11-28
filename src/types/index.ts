@@ -19,6 +19,12 @@ export interface AvailableWindow {
     endTime: string; // "HH:MM"
 }
 
+export interface PlanningInput {
+    tasks: Task[];
+    occupiedBlocks: Block[];
+    availableWindows: AvailableWindow[];
+}
+
 export interface PlanItem {
     hora_inicio: string;
     hora_fin: string;
