@@ -1,125 +1,65 @@
 'use client';
 
 import { useState } from 'react';
-import { Clock, Sunrise, Moon, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { AvailableWindow } from '@/types';
-import { motion, AnimatePresence } from 'framer-motion';
 import { CustomTimeSelect } from './CustomTimeSelect';
 
-export interface TimeWindowsConfigProps {
+export function TimeWindowsConfig({ windows, setWindows }: {
   windows: AvailableWindow[];
   setWindows: (windows: AvailableWindow[]) => void;
-}
+}) {
+  const [error, setError] = useState('');
 
-export function TimeWindowsConfig({ windows, setWindows }: TimeWindowsConfigProps) {
-  const [error, setError] = useState<string | null>(null);
-
-  const handleAddWindow = () => {
-    setError(null);
-    if (windows.length > 0) {
-      const lastWindow = windows[windows.length - 1];
-      if (lastWindow.startTime && lastWindow.endTime) {
-        const start = new Date(`1970-01-01T${lastWindow.startTime}:00`);
-        const end = new Date(`1970-01-01T${lastWindow.endTime}:00`);
-        if (end <= start) {
-          setError('La hora de fin debe ser posterior a la de inicio');
-          return;
-        }
-
-      } else {
-        setError('Por favor, indica la hora de inicio y fin');
-        return;
-      }
-    }
-
-    const newStartTime = '16:00';
-    const newEndTime = '19:00';
-
-    const isDuplicate = windows.some(
-      w => w.startTime === newStartTime && w.endTime === newEndTime
-    );
-
-    if (isDuplicate) {
-      setError('Ya existe un tramo con este horario');
+  function addWindow() {
+    const last = windows.at(-1);
+    if (last && (!last.startTime || !last.endTime)) {
+      setError('Indica la hora de inicio y de fin.');
       return;
     }
-
-    setWindows([...windows, { id: Math.random().toString(), startTime: newStartTime, endTime: newEndTime }]);
-  };
+    if (last && last.endTime <= last.startTime) {
+      setError('La hora de fin debe ser posterior a la de inicio.');
+      return;
+    }
+    if (windows.some(window => window.startTime === '16:00' && window.endTime === '19:00')) {
+      setError('Ya existe un turno con ese horario.');
+      return;
+    }
+    setError('');
+    setWindows([...windows, { id: Math.random().toString(), startTime: '16:00', endTime: '19:00' }]);
+  }
 
   return (
-    <section className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex-shrink-0">
-      <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="bg-blue-100 p-2 rounded-lg text-blue-600">
-            <Clock size={20} />
-          </div>
-          <h2 className="text-sm font-medium tracking-widest uppercase text-gray-400">Horario de Trabajo</h2>
-        </div>
-        <button 
-          onClick={handleAddWindow}
-          className="border border-gray-200 hover:border-gray-400 bg-white text-gray-600 rounded-lg p-2 transition-colors duration-150"
-          title="Añadir turno"
-        >
-          <Plus size={20} />
-        </button>
-      </div>
-      <div className="space-y-4">
-        <AnimatePresence>
-      {windows.map((w, index) => (
-        <motion.div 
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          key={w.id} 
-          className="flex flex-col gap-1"
-        >
-          <div className="flex gap-4 items-end group">
-            <div className="flex-1">
-               <label className="text-xs font-medium text-gray-500 block mb-1">Inicio de jornada</label>
-               <CustomTimeSelect
-                   value={w.startTime}
-                   onChange={val => {
-                     setError(null);
-                     const nw = [...windows];
-                     nw[index].startTime = val;
-                     setWindows(nw);
-                   }}
-                   hasError={index === windows.length - 1 && error !== null}
-                   icon={<Sunrise size={18} />}
-                 />
-            </div>
-            <div className="flex-1">
-               <label className="text-xs font-medium text-gray-500 block mb-1">Fin de jornada</label>
-               <CustomTimeSelect
-                   value={w.endTime}
-                   onChange={val => {
-                     setError(null);
-                     const nw = [...windows];
-                     nw[index].endTime = val;
-                     setWindows(nw);
-                   }}
-                   hasError={index === windows.length - 1 && error !== null}
-                   icon={<Moon size={18} />}
-                 />
-            </div>
+    <section className="config-card" aria-labelledby="windows-title">
+      <h3 id="windows-title"><span>01</span> Turnos</h3>
+      {windows.map((window, index) => (
+        <div key={window.id} className="config-row">
+          <div className="field-row">
+            {(['startTime', 'endTime'] as const).map((field, i) => {
+              const id = `window-${window.id}-${field}`;
+              return (
+                <div key={field} className="field">
+                  <label htmlFor={id}>{i === 0 ? 'Inicio' : 'Fin'}</label>
+                  <CustomTimeSelect id={id} value={window[field]}
+                    errorId={error && index === windows.length - 1 && !error.startsWith('Ya') ? 'windows-error' : undefined}
+                    onChange={value => {
+                      setError('');
+                      setWindows(windows.map(item => item.id === window.id ? { ...item, [field]: value } : item));
+                    }} />
+                </div>
+              );
+            })}
             {windows.length > 1 && (
-              <button 
-                onClick={() => setWindows(windows.filter(win => win.id !== w.id))}
-                className="mb-1 text-slate-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition-colors flex-shrink-0"
-                title="Eliminar turno"
-              >
-                <Trash2 size={20} />
-              </button>
+              <button className="icon-button" aria-label={`Eliminar turno ${index + 1}`} onClick={() => {
+                setError('');
+                setWindows(windows.filter(item => item.id !== window.id));
+              }}><Trash2 size={17} aria-hidden="true" /></button>
             )}
           </div>
-          {index === windows.length - 1 && error && (
-            <p className="text-xs text-red-500 mt-1">{error}</p>
-          )}
-        </motion.div>
+        </div>
       ))}
-      </AnimatePresence>
-      </div>
+      {error && <p className="field-error" id="windows-error" role="alert">{error}</p>}
+      <button className="button add" onClick={addWindow}><Plus size={17} aria-hidden="true" /> Añadir turno</button>
     </section>
   );
 }
