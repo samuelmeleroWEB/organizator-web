@@ -1,65 +1,47 @@
 'use client';
 
-import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { AvailableWindow } from '@/types';
+import type { AvailableWindow } from '@/types';
+import type { Issue } from '@/lib/planning';
 import { CustomTimeSelect } from './CustomTimeSelect';
 
-export function TimeWindowsConfig({ windows, setWindows }: {
+export function TimeWindowsConfig({ windows, setWindows, issue }: {
   windows: AvailableWindow[];
   setWindows: (windows: AvailableWindow[]) => void;
+  issue?: Issue;
 }) {
-  const [error, setError] = useState('');
-
-  function addWindow() {
-    const last = windows.at(-1);
-    if (last && (!last.startTime || !last.endTime)) {
-      setError('Indica la hora de inicio y de fin.');
-      return;
-    }
-    if (last && last.endTime <= last.startTime) {
-      setError('La hora de fin debe ser posterior a la de inicio.');
-      return;
-    }
-    if (windows.some(window => window.startTime === '16:00' && window.endTime === '19:00')) {
-      setError('Ya existe un turno con ese horario.');
-      return;
-    }
-    setError('');
-    setWindows([...windows, { id: Math.random().toString(), startTime: '16:00', endTime: '19:00' }]);
-  }
-
   return (
     <section className="config-card" aria-labelledby="windows-title">
-      <h3 id="windows-title"><span>01</span> Turnos</h3>
+      <h3 id="windows-title"><span>01</span> Horario disponible</h3>
+      <p className="config-help">Indica cuándo puedes hacer tareas. Por ejemplo, de 09:00 a 13:00 y de 15:00 a 18:00. Si dos franjas coinciden, se unen.</p>
       {windows.map((window, index) => (
         <div key={window.id} className="config-row">
           <div className="field-row">
-            {(['startTime', 'endTime'] as const).map((field, i) => {
-              const id = `window-${window.id}-${field}`;
+            {(['startTime', 'endTime'] as const).map(field => {
+              const id = 'window-' + window.id + '-' + field;
               return (
                 <div key={field} className="field">
-                  <label htmlFor={id}>{i === 0 ? 'Inicio' : 'Fin'}</label>
-                  <CustomTimeSelect id={id} value={window[field]}
-                    errorId={error && index === windows.length - 1 && !error.startsWith('Ya') ? 'windows-error' : undefined}
-                    onChange={value => {
-                      setError('');
-                      setWindows(windows.map(item => item.id === window.id ? { ...item, [field]: value } : item));
-                    }} />
+                  <label htmlFor={id}>{field === 'startTime' ? 'Inicio' : 'Fin'}</label>
+                  <CustomTimeSelect id={id} value={window[field]} end={field === 'endTime'}
+                    errorId={issue?.field === id ? 'windows-error' : undefined}
+                    onChange={value => setWindows(windows.map(item => item.id === window.id ? { ...item, [field]: value } : item))} />
                 </div>
               );
             })}
             {windows.length > 1 && (
-              <button className="icon-button" aria-label={`Eliminar turno ${index + 1}`} onClick={() => {
-                setError('');
-                setWindows(windows.filter(item => item.id !== window.id));
-              }}><Trash2 size={17} aria-hidden="true" /></button>
+              <button className="icon-button" aria-label={'Eliminar franja ' + (index + 1)}
+                onClick={() => setWindows(windows.filter(item => item.id !== window.id))}>
+                <Trash2 size={17} aria-hidden="true" />
+              </button>
             )}
           </div>
         </div>
       ))}
-      {error && <p className="field-error" id="windows-error" role="alert">{error}</p>}
-      <button className="button add" onClick={addWindow}><Plus size={17} aria-hidden="true" /> Añadir turno</button>
+      {issue && <p className="field-error" id="windows-error" role="alert">{issue.message}</p>}
+      <button className="button add" onClick={() =>
+        setWindows([...windows, { id: Math.random().toString(), startTime: '', endTime: '' }])}>
+        <Plus size={17} aria-hidden="true" /> Añadir franja
+      </button>
     </section>
   );
 }

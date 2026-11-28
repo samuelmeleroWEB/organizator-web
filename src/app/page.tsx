@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Task, Block, AvailableWindow, PlanResponse } from '@/types';
+import type { Task, Block, AvailableWindow, PlanResponse } from '@/types';
+import { validatePlanningInput, type Issue } from '@/lib/planning';
 import { Header } from '@/components/Header';
 import { TimeWindowsConfig } from '@/components/TimeWindowsConfig';
 import { FixedBlocksConfig } from '@/components/FixedBlocksConfig';
@@ -17,9 +18,11 @@ export default function Home() {
 
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
+  const [issue, setIssue] = useState<Issue>();
   const [error, setError] = useState('');
 
   const generateDemoPlan = () => {
+    setIssue(undefined);
     setError('');
     setLoading(true);
     setTimeout(() => {
@@ -75,6 +78,14 @@ export default function Home() {
   }
 
   const generatePlan = async () => {
+    const validated = validatePlanningInput({ tasks, occupiedBlocks: blocks, availableWindows: windows });
+    if ('issue' in validated) {
+      setIssue(validated.issue);
+      document.getElementById(validated.issue.field)?.focus();
+      return;
+    }
+
+    setIssue(undefined);
 
     setLoading(true);
     setError('');
@@ -84,9 +95,7 @@ export default function Home() {
       const response = await fetch('/api/generate-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          data: { tasks, occupiedBlocks: blocks, availableWindows: windows }
-        })
+        body: JSON.stringify({ data: validated.data })
       });
 
       const data = await response.json().catch(() => null);
@@ -121,10 +130,15 @@ export default function Home() {
         <div className="workspace">
           <section className="configuration" aria-labelledby="config-title">
             <h2 id="config-title">Configuración</h2>
-            <TimeWindowsConfig windows={windows} setWindows={setWindows} />
-            <FixedBlocksConfig blocks={blocks} setBlocks={setBlocks} />
-            <TasksConfig tasks={tasks} setTasks={setTasks} loading={loading}
-              generateDemoPlan={generateDemoPlan} generatePlan={generatePlan} />
+            <fieldset className="config-controls" aria-label="Datos de la agenda" disabled={loading}>
+              <TimeWindowsConfig windows={windows} setWindows={items => { setIssue(undefined); setWindows(items); }}
+                issue={issue?.field.startsWith('window') ? issue : undefined} />
+              <FixedBlocksConfig blocks={blocks} setBlocks={items => { setIssue(undefined); setBlocks(items); }}
+                issue={issue?.field.startsWith('block') ? issue : undefined} />
+              <TasksConfig tasks={tasks} setTasks={items => { setIssue(undefined); setTasks(items); }}
+                issue={issue?.field.startsWith('task') || issue?.field.startsWith('duration-') ? issue : undefined}
+                generateDemoPlan={generateDemoPlan} generatePlan={generatePlan} />
+            </fieldset>
           </section>
           <PlanResult plan={plan} loading={loading} error={error} />
         </div>

@@ -1,76 +1,68 @@
 'use client';
 
-import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Block } from '@/types';
+import type { Block } from '@/types';
+import { fixedConflict, type Issue } from '@/lib/planning';
 import { CustomTimeSelect } from './CustomTimeSelect';
 
-export function FixedBlocksConfig({ blocks, setBlocks }: {
+export function FixedBlocksConfig({ blocks, setBlocks, issue }: {
   blocks: Block[];
   setBlocks: (blocks: Block[]) => void;
+  issue?: Issue;
 }) {
-  const [error, setError] = useState<{ field: 'name' | 'time'; message: string } | null>(null);
-
-  function addBlock() {
-    const last = blocks.at(-1);
-    if (last && !last.name.trim()) {
-      setError({ field: 'name', message: 'Indica un nombre para el bloque.' });
-      return;
-    }
-    if (last && (!last.startTime || !last.endTime)) {
-      setError({ field: 'time', message: 'Indica la hora de inicio y de fin.' });
-      return;
-    }
-    if (last && last.endTime <= last.startTime) {
-      setError({ field: 'time', message: 'La hora de fin debe ser posterior a la de inicio.' });
-      return;
-    }
-    setError(null);
-    setBlocks([...blocks, { id: Math.random().toString(), name: '', startTime: '12:00', endTime: '13:00' }]);
-  }
+  const conflict = fixedConflict(blocks);
+  const conflictBlock = conflict && blocks[conflict.index];
+  const conflictMessage = conflict && 'Los bloques ' + (conflict.previous + 1) + ' y ' + (conflict.index + 1) + ' se solapan. Ajusta sus horas.';
+  const fieldError = issue || (conflictBlock && { field: 'block-' + conflictBlock.id + '-startTime', message: conflictMessage });
 
   function update(id: string, change: Partial<Block>) {
-    setError(null);
     setBlocks(blocks.map(block => block.id === id ? { ...block, ...change } : block));
   }
 
   return (
     <section className="config-card" aria-labelledby="blocks-title">
       <h3 id="blocks-title"><span>02</span> Bloques fijos</h3>
-      {blocks.length === 0 && <p className="config-empty">Aún no hay bloques fijos.</p>}
+      <p className="config-help">Reserva la hora de tus compromisos. Por ejemplo, una reunión de 12:00 a 13:00.</p>
       {blocks.map((block, index) => {
-        const id = `block-${block.id}`;
-        const rowError = index === blocks.length - 1 ? error : null;
+        const id = 'block-' + block.id;
         return (
           <div className="config-row" key={block.id}>
             <div className="field-row">
               <div className="field">
                 <label htmlFor={id}>Nombre del bloque</label>
                 <input id={id} value={block.name} placeholder="Ej. Reunión"
-                  aria-invalid={rowError?.field === 'name'}
-                  aria-describedby={rowError?.field === 'name' ? 'block-error' : undefined}
+                  aria-invalid={fieldError ? fieldError.field === id : undefined}
+                  aria-describedby={fieldError && fieldError.field === id ? 'block-error' : undefined}
                   onChange={event => update(block.id, { name: event.target.value })} />
               </div>
-              <button className="icon-button" aria-label={`Eliminar bloque ${index + 1}`} onClick={() => {
-                setError(null);
-                setBlocks(blocks.filter(item => item.id !== block.id));
-              }}><Trash2 size={17} aria-hidden="true" /></button>
+              <button className="icon-button" aria-label={'Eliminar bloque ' + (index + 1)}
+                onClick={() => setBlocks(blocks.filter(item => item.id !== block.id))}>
+                <Trash2 size={17} aria-hidden="true" />
+              </button>
             </div>
             <div className="field-row">
-              {(['startTime', 'endTime'] as const).map((field, i) => (
-                <div className="field" key={field}>
-                  <label htmlFor={`${id}-${field}`}>{i === 0 ? 'Inicio' : 'Fin'}</label>
-                  <CustomTimeSelect id={`${id}-${field}`} value={block[field]}
-                    errorId={rowError?.field === 'time' ? 'block-error' : undefined}
-                    onChange={value => update(block.id, { [field]: value })} />
-                </div>
-              ))}
+              {(['startTime', 'endTime'] as const).map(field => {
+                const timeId = id + '-' + field;
+                return (
+                  <div className="field" key={field}>
+                    <label htmlFor={timeId}>{field === 'startTime' ? 'Inicio' : 'Fin'}</label>
+                    <CustomTimeSelect id={timeId} value={block[field]} end={field === 'endTime'}
+                      errorId={fieldError && fieldError.field === timeId ? 'block-error' : undefined}
+                      onChange={value => update(block.id, { [field]: value })} />
+                  </div>
+                );
+              })}
             </div>
-            {rowError && <p className="field-error" id="block-error" role="alert">{rowError.message}</p>}
+            {fieldError && (fieldError.field === id || fieldError.field.startsWith(id + '-')) &&
+              <p className="field-error" id="block-error" role="alert">{fieldError.message}</p>}
           </div>
         );
       })}
-      <button className="button add" onClick={addBlock}><Plus size={17} aria-hidden="true" /> Añadir bloque</button>
+      {issue?.field === 'blocks-title' && <p className="field-error" role="alert">{issue.message}</p>}
+      <button className="button add" onClick={() =>
+        setBlocks([...blocks, { id: Math.random().toString(), name: '', startTime: '', endTime: '' }])}>
+        <Plus size={17} aria-hidden="true" /> Añadir bloque
+      </button>
     </section>
   );
 }
