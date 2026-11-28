@@ -4,14 +4,14 @@
 
 
 
-**Organizator.AI** is a smart, AI-powered daily agenda generator designed to optimize your productivity. By taking into account your available work hours, fixed meetings, and pending tasks, Organizator.AI crafts the perfect schedule using advanced AI models like GPT-4o-mini, GPT-4o, and Claude 3.5 Sonnet.
+**Organizator.AI** generates a daily agenda using GroqCloud, based on your available work hours, fixed meetings, and pending tasks.
 
 ## 🌟 Features
 
 *   **Intelligent Scheduling**: Automatically organizes your tasks applying productivity best practices (e.g., placing high-concentration tasks early in the morning).
 *   **Dynamic Time Blocking**: Respects your existing commitments and fixed time blocks (meetings, appointments).
 *   **Adaptive Breaks**: Suggests active pauses to maintain your energy throughout the day.
-*   **Custom AI Integration**: Support for multiple AI providers. Bring your own API key for OpenAI or Anthropic.
+*   **AI Integration**: GroqCloud generates agendas from the server.
 *   **Beautiful UI**: A modern, glassmorphic layout with fluid animations powered by Tailwind CSS and Framer Motion.
 *   **Real-time Simulation**: Test the application instantly with the "Demo Gratis" feature.
 
@@ -56,9 +56,7 @@ Follow these instructions to get a copy of the project up and running on your lo
 
 ## 🤖 Using the AI
 
-To use the AI generation features in your local environment, click on the **⚙️ Ajustes API** button in the upper right corner of the application:
-1. Select your preferred model (OpenAI's GPT-4o-mini, GPT-4o, or Anthropic's Claude 3.5 Sonnet).
-2. Enter your personal API key. (Keys are stored locally in your browser's `localStorage` and never sent to our servers).
+Set `GROQ_API_KEY` in `.env.local` for local development or in your deployment's server environment. The default model is `openai/gpt-oss-20b`. To override it, set `GROQ_MODEL` to a Groq model that supports strict structured outputs.
 
 ## 🤝 Contributing
 

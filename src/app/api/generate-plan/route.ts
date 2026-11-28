@@ -1,6 +1,35 @@
 import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 
+const GROQ_MODEL = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b';
+
+const planSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['viable', 'advertencias', 'plan', 'resumen'],
+    properties: {
+        viable: { type: 'boolean' },
+        advertencias: { type: 'array', items: { type: 'string' } },
+        plan: {
+            type: 'array',
+            items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['hora_inicio', 'hora_fin', 'tipo', 'nombre', 'prioridad', 'notas'],
+                properties: {
+                    hora_inicio: { type: 'string' },
+                    hora_fin: { type: 'string' },
+                    tipo: { type: 'string', enum: ['tarea', 'descanso', 'ocupado'] },
+                    nombre: { type: 'string' },
+                    prioridad: { type: 'string', enum: ['alta', 'media', 'baja'] },
+                    notas: { type: 'string' },
+                },
+            },
+        },
+        resumen: { type: 'string' },
+    },
+};
+
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const SYSTEM_PROMPT = `
@@ -52,14 +81,16 @@ export async function POST(req: Request) {
         const payloadContext = JSON.stringify(data, null, 2);
 
         const completion = await groq.chat.completions.create({
-            model: 'llama-3.1-8b-instant',
-            response_format: { type: "json_object" },
+            model: GROQ_MODEL,
+            response_format: {
+                type: 'json_schema',
+                json_schema: { name: 'agenda', strict: true, schema: planSchema },
+            },
             messages: [
                 { role: 'system', content: SYSTEM_PROMPT },
                 { role: 'user', content: `Aquí están los datos del usuario para el plan de hoy:\n\n${payloadContext}` },
             ],
-            temperature: 0.7,
-            max_tokens: 1000,
+            max_completion_tokens: 4096,
         });
 
         const content = completion.choices[0].message?.content;

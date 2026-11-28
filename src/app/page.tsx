@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { Task, Block, AvailableWindow, PlanResponse } from '@/types';
 import { Header } from '@/components/Header';
 import { TimeWindowsConfig } from '@/components/TimeWindowsConfig';
@@ -9,8 +9,6 @@ import { TasksConfig } from '@/components/TasksConfig';
 import { PlanResult } from '@/components/PlanResult';
 
 export default function Home() {
-  const credentials = useRef({ apiKey: '', model: 'gpt-4o-mini' });
-
   const [tasks, setTasks] = useState<Task[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [windows, setWindows] = useState<AvailableWindow[]>([
@@ -20,14 +18,6 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [error, setError] = useState('');
-
-  // Auto-load config from localStorage
-  useEffect(() => {
-    const savedKey = localStorage.getItem('organizator_api_key');
-    const savedModel = localStorage.getItem('organizator_model');
-    if (savedKey) credentials.current.apiKey = savedKey;
-    if (savedModel) credentials.current.model = savedModel;
-  }, []);
 
   const generateDemoPlan = () => {
     setError('');
@@ -95,8 +85,6 @@ export default function Home() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          apiKey: credentials.current.apiKey,
-          model: credentials.current.model,
           data: { tasks, occupiedBlocks: blocks, availableWindows: windows }
         })
       });
