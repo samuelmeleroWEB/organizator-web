@@ -3,8 +3,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Organizator AI | Tu Asistente de Productividad",
-  description: "Crea el plan del día óptimo usando inteligencia artificial, gestiona tus tareas y aumenta tu productividad.",
+  title: "Organizator",
+  description: "Planifica tu día a partir de tus turnos, compromisos y tareas.",
 };
 
 export default function RootLayout({
